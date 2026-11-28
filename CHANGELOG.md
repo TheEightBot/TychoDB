@@ -115,16 +115,33 @@
   SQLite reports it full, another connection holds a lock on the file, or the WAL survives
   the close, because the close could not checkpoint it. The swap replaces the file, so
   attributes an app set on it other than its permissions, such as an iOS backup exclusion or
-  a file protection class, do not carry over. It needs one `Tycho` instance per file, with
-  `persistConnection: false` too: a connection that has the file open without holding a
-  lock, such as one still connecting, cannot be detected, and after the swap it can lose
-  what it writes.
+  a file protection class, do not carry over. Within one process no other `Tycho` instance
+  can be connected or connecting during the swap (see Breaking changes). A connection from
+  another process, or from a tool such as a database browser, that has the file open
+  without holding a lock cannot be detected, and after the swap it can lose what it writes.
 
   With the whole-table 4.x indexes gone, 50,000-row bulk writes on a 1.8M-row, 3 GB store ran
   2.1x faster for an indexed type (38k → 80k rows/s) and 3x for an unindexed one (62k → 190k
   rows/s), and partition deletes 2.2–2.7x; none of the timings changed with the file cold on
   disk. The constructor of earlier releases is kept as an overload, so code compiled against
   5.3 keeps running.
+
+### Breaking changes
+
+- **A second `Tycho` instance can no longer connect to a store another instance in the
+  same process is connected to.** Its `Connect` or `ConnectAsync` throws `TychoException` at
+  once. With the default settings the first instance holds the file's lock, so this
+  replaces a `database is locked` failure after the command timeout. What stops working is
+  two instances sharing a store with `persistConnection: false` and `useConnectionPooling:
+  false`, which 5.3 allowed: a compaction could swap the file under the other one, which
+  then read the old file with the new `-wal` and `-shm` (`database disk image is
+  malformed`, or acknowledged writes lost). Share one instance, or dispose one before
+  connecting the other. The check is made at connect, so an instance that is only
+  constructed holds nothing; `Disconnect`, `Dispose` and a failed `Connect` free the store,
+  and so does the collection of an instance dropped without `Dispose`. The store is matched
+  by its full path, following a symbolic link to the file; a path that reaches the file
+  through a linked folder, or with other letter case on a case-insensitive volume, is not
+  matched. Other processes, and tools other than TychoDB, are not covered.
 
 ## 5.3.1 — 2026-10-05
 

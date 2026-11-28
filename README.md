@@ -537,11 +537,12 @@ This matters for how they behave:
   calling it on every launch is fine.
 - **Compaction replaces the database file.** Its permissions carry over. Anything else
   your app set on the file, such as an iOS backup exclusion or a file protection class,
-  does not, so set it again after the first `Optimize()`. Keep to one `Tycho` instance per
-  file, with `persistConnection: false` too: a connection that has the file open without
-  holding a lock, such as one still connecting, cannot be detected, and after the swap it
-  can lose what it writes. Nothing shrinks the file on the default path until you call
-  `Optimize()` or `Cleanup(vacuum: true)`.
+  does not, so set it again after the first `Optimize()`. Within one process no other
+  `Tycho` instance can connect to the store (see [Connection Management](#connection-management)).
+  A connection from another process, or from a tool such as a database browser, that has
+  the file open without holding a lock cannot be detected, and after the swap it can lose
+  what it writes, so close it first. Nothing shrinks the file on the default path until
+  you call `Optimize()` or `Cleanup(vacuum: true)`.
 - **The upgrade pays back on every write.** With the whole-table 4.x indexes gone,
   50,000-row bulk writes on a 1.8M-row, 3 GB store ran 2.1x faster for an indexed type (38k to 80k
   rows/s) and 3x for an unindexed one (62k to 190k rows/s), and partition deletes 2.2x to
@@ -601,6 +602,14 @@ await deferredDb.ConnectAsync();
 deferredDb.CreateIndex<Person>(x => x.Age, "age_index");
 await Task.Run(() => deferredDb.Optimize());
 ```
+
+Use one `Tycho` instance per store and share it. Within one process, `Connect` or
+`ConnectAsync` on a second instance throws `TychoException` at once while another instance
+is connected to the same file, whatever `persistConnection` is; `Disconnect` or `Dispose`
+the first one to free the store. Constructing an instance takes nothing until it connects.
+The store is matched by its full path, following a symbolic link to the file; a path that
+reaches the file through a linked folder, or with other letter case on a case-insensitive
+volume, is not matched. Other processes, and tools other than TychoDB, are not covered.
 
 ### Device Performance Profiles
 

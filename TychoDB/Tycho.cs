@@ -108,7 +108,12 @@ public class Tycho : IDisposable
     private readonly SemaphoreSlim _connectionGate = new(1, 1);
 #pragma warning restore CA2213
 
+    // The stores connected in this process, keyed on the file SQLite opens, each with its
+    // instance. Held weakly, so an instance dropped without Dispose frees its store once collected.
+    private static readonly Dictionary<string, WeakReference<Tycho>> _connectedStores = new(StringComparer.Ordinal);
+
     private SqliteConnection? _connection;
+    private string? _connectedStoreKey;
     private bool _isDisposed;
 
     /// <summary>
@@ -312,6 +317,7 @@ public class Tycho : IDisposable
     /// Opens a connection to the database.
     /// </summary>
     /// <returns>The current Tycho instance for method chaining.</returns>
+    /// <exception cref="TychoException">Thrown when another instance in this process is connected to the same file.</exception>
     public Tycho Connect()
     {
         if (_connection is not null)
@@ -337,6 +343,7 @@ public class Tycho : IDisposable
     /// Asynchronously opens a connection to the database.
     /// </summary>
     /// <returns>A ValueTask containing the current Tycho instance for method chaining.</returns>
+    /// <exception cref="TychoException">Thrown when another instance in this process is connected to the same file.</exception>
     public async ValueTask<Tycho> ConnectAsync()
     {
         if (_connection is not null)
@@ -407,6 +414,47 @@ public class Tycho : IDisposable
         _connection?.Close();
         _connection?.Dispose();
         _connection = null;
+        ReleaseStore();
+    }
+
+    /// <summary>
+    /// Records this instance as the one connected to its store, or throws when another
+    /// instance in this process is. Runs under the gate.
+    /// </summary>
+    private void ClaimStore()
+    {
+        string key = Path.GetFullPath(ResolvedDatabasePath());
+
+        lock (_connectedStores)
+        {
+            if (_connectedStores.TryGetValue(key, out var holder)
+                && holder.TryGetTarget(out var other)
+                && !ReferenceEquals(other, this))
+            {
+                throw new TychoException(
+                    $"Another Tycho instance in this process is connected to {Path.GetFileName(key)}; use one instance per store, or dispose the other one first");
+            }
+
+            _connectedStores[key] = new WeakReference<Tycho>(this);
+        }
+
+        _connectedStoreKey = key;
+    }
+
+    /// <summary>Frees the store <see cref="ClaimStore"/> recorded. Runs under the gate.</summary>
+    private void ReleaseStore()
+    {
+        if (_connectedStoreKey is null)
+        {
+            return;
+        }
+
+        lock (_connectedStores)
+        {
+            _connectedStores.Remove(_connectedStoreKey);
+        }
+
+        _connectedStoreKey = null;
     }
 
     public void Backup(SqliteConnection backupDatabaseConnection)
@@ -2811,7 +2859,7 @@ public class Tycho : IDisposable
     /// the call as a whole about 20 s. A phone takes longer. An interruption between or
     /// during steps leaves a working store, and the next call goes on from there. The work
     /// runs on the calling thread, which must not be a UI thread. The compaction replaces the
-    /// file, so keep to one instance per file (see <see cref="CompactStore"/>).
+    /// file, so close any other process or tool that has it open (see <see cref="CompactStore"/>).
     /// </para>
     /// </summary>
     /// <returns>
@@ -3050,8 +3098,10 @@ public class Tycho : IDisposable
     /// Skipped, to be retried by the next call, when the volume lacks the space, SQLite
     /// reports it full, another connection holds a lock on the file, or such a WAL remains.
     /// A connection that has the file open and holds no lock, as one retrying a busy file
-    /// does, cannot be seen: it would go on with the replaced file and the <c>-wal</c> of the
-    /// new one, which is why a store takes one instance. Runs under the gate.
+    /// does, cannot be seen by that lock: it would go on with the replaced file and the
+    /// <c>-wal</c> of the new one. Within this process none can be another instance, since
+    /// <see cref="ClaimStore"/> refuses a second instance's connect; one from another
+    /// process, or from a tool other than Tycho, is not detected. Runs under the gate.
     /// </para>
     /// </summary>
     /// <returns>True when the store was swapped; false when the compaction was skipped.</returns>
@@ -3531,13 +3581,16 @@ public class Tycho : IDisposable
 
     /// <summary>
     /// Opens a connection on the file and sets it up, removing the copy an interrupted
-    /// compaction left. Runs under the gate. A connection whose setup fails is disposed
-    /// before the failure propagates, so it does not keep the file's lock until the
+    /// compaction left. Runs under the gate. Throws when another instance in this process is
+    /// connected to the store. A connection whose setup fails is disposed, and the store
+    /// freed, before the failure propagates, so it does not keep the file's lock until the
     /// finalizer runs.
     /// </summary>
     private SqliteConnection OpenConnection()
     {
         ObjectDisposedException.ThrowIf(_isDisposed, this);
+
+        ClaimStore();
 
         var connection = new SqliteConnection(_dbConnectionString);
 
@@ -3556,6 +3609,7 @@ public class Tycho : IDisposable
         catch
         {
             connection.Dispose();
+            ReleaseStore();
             throw;
         }
     }

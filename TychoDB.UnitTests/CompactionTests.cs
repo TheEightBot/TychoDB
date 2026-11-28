@@ -16,8 +16,8 @@ namespace TychoDB.UnitTests;
 /// Proves the compaction of a store without incremental auto-vacuum: the instance keeps
 /// serving on the swapped-in file, operations waiting on the gate survive it, a copy that
 /// cannot be written leaves the store in use, an interrupted run's leftover goes at connect,
-/// the file's permissions and a symbolic link survive, and it is skipped while another
-/// connection has the file.
+/// the file's permissions and a symbolic link survive, it is skipped while another
+/// connection has the file, and another instance's <c>Connect</c> during it throws.
 /// </summary>
 [TestClass]
 public class CompactionTests
@@ -306,5 +306,37 @@ public class CompactionTests
         db.Cleanup(shrinkMemory: false, vacuum: true);
         (await db.CountObjectsAsync<Item>()).ShouldBe(101);
         ReadPragma(dbFile, "auto_vacuum").ShouldBe(2);
+    }
+
+    [TestMethod]
+    public async Task Connect_OfAnotherInstanceDuringACompaction_Throws_AndTheSwapGoesAhead()
+    {
+        const int rows = 20_000;
+
+        var dbFile = await SeedLegacyStore(rows);
+        var (path, dbName) = Split(dbFile);
+        var compactedFile = dbFile + Queries.CompactedFileSuffix;
+
+        var db = await ReopenDb(path, dbName, persistConnection: false, useConnectionPooling: false).ConnectAsync();
+        using var other = ReopenDb(path, dbName, useConnectionPooling: false);
+
+        var connecting = Task.Run(() =>
+        {
+            SpinWait.SpinUntil(() => File.Exists(compactedFile), TimeSpan.FromSeconds(30));
+            return Should.Throw<TychoException>(() => other.Connect());
+        });
+
+        db.Optimize().ShouldBeTrue();
+        await connecting;
+        db.Dispose();
+
+        other.Connect();
+        await other.WriteObjectAsync(new Item { Key = "item-new", Group = "G0", Seq = 1000 }, x => x.Key);
+        other.Dispose();
+
+        ReadScalar(dbFile, "SELECT COUNT(*) FROM JsonValue").ShouldBe(rows + 1);
+        File.Exists(compactedFile).ShouldBeFalse();
+        ReadPragma(dbFile, "auto_vacuum").ShouldBe(2);
+        ReadText(dbFile, "PRAGMA integrity_check").ShouldBe("ok");
     }
 }

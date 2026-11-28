@@ -188,8 +188,11 @@ into it. `Optimize` checks the volume first and skips the compaction, to retry o
 call, when the space is not there or SQLite reports the disk full, and discards the copy
 when another connection holds a lock on the file or the WAL survives the close, which happens
 only when the close could not checkpoint it. A connection with the file open and no lock,
-such as one retrying a busy file, cannot be detected, and after the rename it would read the
-old file with the `-wal` of the new one, so the swap needs one instance per file. A store
+such as one retrying a busy file, cannot be seen by that lock, and after the rename it would
+read the old file with the `-wal` of the new one. Within one process no other `Tycho`
+instance can be connected or connecting, since a second instance's `Connect` throws while
+one is connected to the file. A connection from another process, or from a tool other than
+TychoDB, is not detected. A store
 converted this way runs with incremental auto-vacuum, as a store created by 5.1 or later
 does, which costs about 7% on bulk inserts and 12% on partition deletes against the same
 store without it.

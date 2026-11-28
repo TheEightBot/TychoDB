@@ -2817,7 +2817,8 @@ public class Tycho : IDisposable
     /// <returns>
     /// True when nothing is left to do. False when work remains for a later call: the
     /// volume lacks the free space for the compacted copy or for a rebuild, the file or a
-    /// blob stream of this instance is in use, or the instance was disconnected or disposed.
+    /// blob stream of this instance is in use, or the instance was disconnected or disposed
+    /// during the call. Called on an instance that is not connected, it throws.
     /// </returns>
     public bool Optimize()
     {

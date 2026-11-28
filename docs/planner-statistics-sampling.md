@@ -171,7 +171,8 @@ covers another property is built at once.
 compaction that returns the freed pages — 1.3 GB on that store — since a 4.x store has no
 incremental auto-vacuum and nothing else can. Each is a step that takes the gate on its own,
 so other operations run between steps and wait only for the step in progress, about 4 s at
-the longest on that store. The compaction is one step: nothing can write during the copy.
+the longest on that store and up to 11 s on 2.6–3.1 GB stores in an app. The compaction is
+one step: nothing can write during the copy.
 
 The compaction is `VACUUM INTO` a copy next to the database, then a swap: the copy is
 flushed to disk and takes the file's permissions, the connection closes, the copy is renamed

@@ -528,13 +528,13 @@ This matters for how they behave:
   that has no incremental auto-vacuum (every 4.x store): the live pages are written into
   a copy next to the database with `VACUUM INTO`, the copy is flushed to disk, and it is
   renamed over the file. It took about 20 s on that store, which went from 2.37 GB to
-  1.04 GB. Other operations run between steps, so a call waits for the step in progress,
-  about 4 s at the longest on that store on a Mac and longer on a phone, rather than for
-  all of it. Interrupt it at any point and the store still works; the next call goes on
-  from there. Call it after declaring your indexes: it only builds what this instance has
-  been told about. It returns `false` when work remains for a later call, such as when
-  the disk lacks room for the copy, and it is free once there is nothing left to do, so
-  calling it on every launch is fine.
+  1.04 GB. Other operations run between steps, so a call waits for the step in progress
+  rather than for all of it: about 4 s at the longest on that store on a Mac, up to 11 s
+  on 2.6 to 3.1 GB stores in an app, and longer on a phone. Interrupt it at any point and
+  the store still works; the next call goes on from there. Call it after declaring your
+  indexes: it only builds what this instance has been told about. It returns `false` when
+  work remains for a later call, such as when the disk lacks room for the copy, and it is
+  free once there is nothing left to do, so calling it on every launch is fine.
 - **Compaction replaces the database file.** `Optimize()` and `Cleanup(vacuum: true)` both
   compact a store that has no incremental auto-vacuum. The file's permissions carry over.
   Anything else your app set on it, such as an iOS backup exclusion or a file protection
@@ -544,6 +544,9 @@ This matters for how they behave:
   holding a lock, such as one still connecting, cannot be detected, and after the swap it
   can lose what it writes. Nothing shrinks the file on the default path until you call
   `Optimize()` or `Cleanup(vacuum: true)`.
+- **Unsorted reads can change order.** Once a store's indexes are replaced or the store is
+  compacted, a read without a sort can return the same rows in another order, and rows
+  with equal sort values can swap. Pass a `SortBuilder` where the order matters.
 - **The upgrade pays back on every write.** With the whole-table 4.x indexes gone,
   50,000-row bulk writes on a 1.8M-row, 3 GB store ran 2.1x faster for an indexed type (38k to 80k
   rows/s) and 3x for an unindexed one (62k to 190k rows/s), and partition deletes 2.2x to

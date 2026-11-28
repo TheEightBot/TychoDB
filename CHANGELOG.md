@@ -94,13 +94,19 @@
   transaction, so an interruption leaves one or the other), and return the freed pages to
   the file system. Every other operation runs between steps, so a call waits for the step
   in progress, never for the whole of it: about 20 s in all on that store, with reads and
-  writes running throughout, none failing, and none waiting more than about 4 s. `Optimize()`
-  runs on the calling thread, so call it from a background thread; `OptimizeAsync()` runs
-  only its first step there, and its token is observed between steps. Both return true when
+  writes running throughout, none failing, and none waiting more than about 4 s. In an app
+  with 2.6–3.1 GB stores, reads waited up to 11 s and writes up to 7 s. `Optimize()` runs
+  on the calling thread, so call it from a background thread; `OptimizeAsync()` runs only
+  its first step there, and its token is observed between steps. Both return true when
   nothing is left to do and false when work remains for a later call: the volume lacks the
   space, the file or a blob stream of this instance is in use, or the instance was
-  disconnected. Idempotent: with nothing to do they read the schema and write nothing, so
+  disconnected or disposed during the call. Called on an instance that is not connected,
+  they throw. Idempotent: with nothing to do they read the schema and write nothing, so
   calling them on every launch is fine.
+
+  Once a store's indexes are replaced or the store is compacted, a read without a sort can
+  return the same rows in another order, and rows with equal sort values can swap. Pass a
+  sort where the order matters.
 
   A store with incremental auto-vacuum reclaims in place when at least a tenth of the file
   is free. One without it — every 4.x store, whose connect script set the pragma too late —

@@ -535,9 +535,11 @@ This matters for how they behave:
   been told about. It returns `false` when work remains for a later call, such as when
   the disk lacks room for the copy, and it is free once there is nothing left to do, so
   calling it on every launch is fine.
-- **Compaction replaces the database file.** Its permissions carry over. Anything else
-  your app set on the file, such as an iOS backup exclusion or a file protection class,
-  does not, so set it again after the first `Optimize()`. Keep to one `Tycho` instance per
+- **Compaction replaces the database file.** `Optimize()` and `Cleanup(vacuum: true)` both
+  compact a store that has no incremental auto-vacuum. The file's permissions carry over.
+  Anything else your app set on it, such as an iOS backup exclusion or a file protection
+  class, does not, so set it again after the first compaction, or put a backup exclusion
+  on the store's folder, which the swap leaves in place. Keep to one `Tycho` instance per
   file, with `persistConnection: false` too: a connection that has the file open without
   holding a lock, such as one still connecting, cannot be detected, and after the swap it
   can lose what it writes. Nothing shrinks the file on the default path until you call

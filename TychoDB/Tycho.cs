@@ -3248,9 +3248,11 @@ public class Tycho : IDisposable
     /// is a no-op, so this instead rewrites the database into a compacted copy and swaps
     /// it in, which both reclaims the space and converts the database to incremental
     /// auto-vacuum for the future; that needs free disk space for the compacted copy and
-    /// is skipped when the space is not there (see <see cref="CompactStore"/>). Either way
-    /// the work <see cref="Optimize"/> does runs first, in the same steps, so that the
-    /// indexes it replaces are not copied.
+    /// is skipped when the space is not there (see <see cref="CompactStore"/>). The swap
+    /// replaces the file, so attributes set on it other than its permissions, such as a
+    /// backup exclusion or a file protection class, do not carry over. Either way the work
+    /// <see cref="Optimize"/> does runs first, in the same steps, so that the indexes it
+    /// replaces are not copied.
     /// </param>
     public void Cleanup(bool shrinkMemory = true, bool vacuum = false)
     {

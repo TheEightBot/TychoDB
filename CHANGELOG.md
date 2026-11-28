@@ -89,6 +89,12 @@
   after declaring them. Without it a 4.x store keeps its old indexes and its size and
   otherwise behaves as it did.
 
+  An index 4.x built is found only through its declaration, with `autoOptimize` on or off.
+  One whose `CreateIndex` call has been removed from the app is not dropped by connect or by
+  `Optimize()`, is copied by the compaction, and makes `DropIndex` return false, since
+  nothing records it. Keep the declaration until the store has been upgraded; `DropIndex`
+  then removes the index.
+
   `Optimize()` / `OptimizeAsync()` do the work in steps: delete leftover statistics, drop
   each of the four indexes, build each deferred index and drop what it replaces (in one
   transaction, so an interruption leaves one or the other), and return the freed pages to

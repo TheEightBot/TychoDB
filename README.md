@@ -535,6 +535,13 @@ This matters for how they behave:
   indexes: it only builds what this instance has been told about. It returns `false` when
   work remains for a later call, such as when the disk lacks room for the copy, and it is
   free once there is nothing left to do, so calling it on every launch is fine.
+- **Keep declaring an index 4.x built until its store has been upgraded.** TychoDB finds
+  that index only through the `CreateIndex` call that declares it, with `autoOptimize` on
+  or off. Take the call out first and the old index stays: neither connect nor `Optimize()`
+  drops it, the compaction copies it, and `DropIndex` returns `false`, because nothing
+  records it. It is a whole-table index, so every write goes on maintaining it. Once the
+  store has been upgraded with the declaration in place, the index is a recorded one and
+  `DropIndex` removes it.
 - **Compaction replaces the database file.** `Optimize()` and `Cleanup(vacuum: true)` both
   compact a store that has no incremental auto-vacuum. The file's permissions carry over.
   Anything else your app set on it, such as an iOS backup exclusion or a file protection

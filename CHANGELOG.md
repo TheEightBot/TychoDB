@@ -1,6 +1,10 @@
 # Changelog
 
-## 5.4.0 (unreleased)
+## 5.4.2 — 2026-12-01
+
+First published 5.4 release. Versions 5.4.0 and 5.4.1 were never published to nuget.org:
+the `v5.4.1` publish run failed on an expired API key (releases now use NuGet trusted
+publishing), and 5.4.0 was never tagged.
 
 ### Fixed
 

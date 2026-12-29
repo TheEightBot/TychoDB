@@ -57,7 +57,27 @@ Instead of the standard `TychoDB` package, install `TychoDB.Encrypted`:
 dotnet add package TychoDB.Encrypted
 ```
 
-> **Note:** `TychoDB` and `TychoDB.Encrypted` are mutually exclusive — only reference one of them in a given project.
+> **Note:** `TychoDB`, `TychoDB.Encrypted` and `TychoDB.Core` are mutually exclusive — only reference one of them in a given project.
+
+### Bringing Your Own SQLite Engine
+
+`TychoDB.Core` is the same library without a SQLite engine, for an app that picks its own: SQLite3 Multiple Ciphers, Zetetic's commercial SQLCipher, or any other [SQLitePCLRaw](https://github.com/ericsink/SQLitePCL.raw) provider. Reference the engine's package next to it and initialize the engine before creating the first `Tycho`:
+
+```csharp
+SQLitePCL.Batteries_V2.Init();            // an engine that ships as a bundle
+SQLitePCL.raw.SetProvider(provider);      // or a provider of your own
+```
+
+An engine that needs a newer `Microsoft.Data.Sqlite.Core` than 9.0.8 gets it from your own reference: SQLite3 Multiple Ciphers needs 10.0.5.
+
+An engine with several ciphers takes one by name, with its settings after it:
+
+```csharp
+new Tycho("./data", jsonSerializer, password: password, cipher: "aegis");
+new Tycho("./data", jsonSerializer, password: password, cipher: "sqlcipher&legacy=4"); // SQLCipher 4 files
+```
+
+The cipher is part of what opens the database, and connecting fails when the engine does not have it.
 
 ### Creating an Encrypted Database
 
@@ -96,7 +116,18 @@ Providing the wrong password (or no password) will cause a `SqliteException` whe
 
 - Store the password securely — use platform secret stores (e.g. Android Keystore, iOS Keychain, Windows DPAPI, or a secrets manager) rather than hard-coding it.
 - The `TychoDB.Encrypted` package pulls in `SQLitePCLRaw.bundle_e_sqlcipher`, which links against the SQLCipher native library. Ensure your target platforms are supported by SQLCipher.
-- Changing the password of an existing database requires re-keying (outside the scope of the TychoDB API); use raw SQLCipher `PRAGMA rekey` if needed.
+- Use a different password for each database. Some ciphers, AEGIS and ChaCha20 of SQLite3 Multiple Ciphers among them, cannot tell a page copied in from another database with the same password.
+
+### Encrypting, Decrypting and Changing the Password
+
+`Tycho.CopyDatabase` copies a database that is not open into a new file with another password or cipher. It checks the copy before returning — integrity, row counts, and that it is encrypted exactly when it should be — and never changes the original, so an interrupted copy loses nothing:
+
+```csharp
+Tycho.CopyDatabase("store.db", "store.db.new", destinationPassword: password);
+File.Move("store.db.new", "store.db", overwrite: true);
+```
+
+`Backup(path)` writes an unencrypted copy of a connected database, and `Backup(path, password)` an encrypted one.
 
 ## Quick Start
 

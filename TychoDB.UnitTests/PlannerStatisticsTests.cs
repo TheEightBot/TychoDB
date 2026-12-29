@@ -486,7 +486,7 @@ public class PlannerStatisticsTests
     private static Tycho BuildDb(string path, string dbName)
     {
 #if ENCRYPTED
-        return new Tycho(path, Serializer, dbName, DbPassword, rebuildCache: true, requireTypeRegistration: false);
+        return new Tycho(path, Serializer, dbName, DbPassword, rebuildCache: true, requireTypeRegistration: false, cipher: StoreFixture.Cipher);
 #else
         return new Tycho(path, Serializer, dbName, rebuildCache: true, requireTypeRegistration: false);
 #endif
@@ -497,7 +497,7 @@ public class PlannerStatisticsTests
     {
         SqliteConnection.ClearAllPools();
 #if ENCRYPTED
-        return new Tycho(path, Serializer, dbName, DbPassword, rebuildCache: false, requireTypeRegistration: false, autoOptimize: autoOptimize);
+        return new Tycho(path, Serializer, dbName, DbPassword, rebuildCache: false, requireTypeRegistration: false, autoOptimize: autoOptimize, cipher: StoreFixture.Cipher);
 #else
         return new Tycho(path, Serializer, dbName, rebuildCache: false, requireTypeRegistration: false, autoOptimize: autoOptimize);
 #endif
@@ -516,7 +516,7 @@ public class PlannerStatisticsTests
         var connectionStringBuilder =
             new SqliteConnectionStringBuilder
             {
-                ConnectionString = $"Filename={dbFile}",
+                DataSource = new StoreFile(dbFile, StoreFixture.DbPassword, StoreFixture.Cipher).DataSource,
                 Cache = SqliteCacheMode.Private,
                 Mode = SqliteOpenMode.ReadWriteCreate,
             };

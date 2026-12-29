@@ -2,7 +2,7 @@
     <PropertyGroup>
         <TargetFramework>NET9.0</TargetFramework>
         <IsPackable>false</IsPackable>
-        <Configurations>Debug;Release;Encrypted</Configurations>
+        <Configurations>Debug;Release;Encrypted;Core</Configurations>
     </PropertyGroup>
     <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
         <DefineConstants>TRACE;DEBUG;NET;NET5_0;NETCOREAPP;</DefineConstants>
@@ -20,6 +20,19 @@
         <NoWarn>1701;1702</NoWarn>
         <NoStdLib>true</NoStdLib>
     </PropertyGroup>
+    <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Core|AnyCPU' ">
+        <IntermediateOutputPath>obj\Core</IntermediateOutputPath>
+        <Optimize>true</Optimize>
+        <OutputPath>bin\Core</OutputPath>
+        <DefineConstants>TRACE;RELEASE;NET;NET5_0;NETCOREAPP;ENCRYPTED;CORE;</DefineConstants>
+        <WarningLevel>4</WarningLevel>
+        <NoWarn>1701;1702</NoWarn>
+        <NoStdLib>true</NoStdLib>
+    </PropertyGroup>
+    <ItemGroup Condition=" '$(Configuration)' == 'Core' ">
+        <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.5" />
+        <PackageReference Include="SQLite3MC.PCLRaw.bundle" Version="2.8.0" />
+    </ItemGroup>
     <ItemGroup>
         <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
         <PackageReference Include="MSTest.TestAdapter" Version="3.10.2" />

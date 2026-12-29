@@ -4,7 +4,7 @@
         <TargetFramework>NET9.0</TargetFramework>
         <LangVersion>Latest</LangVersion>
         <PackageId>TychoDB</PackageId>
-        <Configurations>Encrypted;Debug;Release</Configurations>
+        <Configurations>Core;Encrypted;Debug;Release</Configurations>
         <Nullable>enable</Nullable>
     </PropertyGroup>
     <PropertyGroup Condition=" '$(Configuration)' == 'Encrypted' ">
@@ -15,6 +15,15 @@
         <LangVersion>Latest</LangVersion>
         <NoStdLib>true</NoStdLib>
         <PackageId>TychoDB.Encrypted</PackageId>
+    </PropertyGroup>
+    <PropertyGroup Condition=" '$(Configuration)' == 'Core' ">
+        <IntermediateOutputPath>obj\Core</IntermediateOutputPath>
+        <Optimize>true</Optimize>
+        <OutputPath>bin\Core</OutputPath>
+        <DefineConstants>TRACE;RELEASE;CORE;</DefineConstants>
+        <LangVersion>Latest</LangVersion>
+        <NoStdLib>true</NoStdLib>
+        <PackageId>TychoDB.Core</PackageId>
     </PropertyGroup>
     <PropertyGroup>
         <ContentSQLiteInteropFiles>true</ContentSQLiteInteropFiles>
@@ -34,7 +43,10 @@
         <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="9.0.8" />
         <PackageReference Include="SQLitePCLRaw.bundle_e_sqlcipher" Version="2.1.10" />
     </ItemGroup>
-    <ItemGroup Condition=" '$(Configuration)' != 'Encrypted' ">
+    <ItemGroup Condition=" '$(Configuration)' == 'Core' ">
+        <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="9.0.8" />
+    </ItemGroup>
+    <ItemGroup Condition=" '$(Configuration)' != 'Encrypted' and '$(Configuration)' != 'Core' ">
         <PackageReference Include="Microsoft.Data.Sqlite" Version="9.0.8" />
         <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.1" />
     </ItemGroup>

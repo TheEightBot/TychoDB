@@ -63,6 +63,7 @@ public class Tycho : IDisposable
     private readonly string _connectionScript;
     private readonly string _creationScript;
     private readonly string _databasePath;
+    private readonly StoreFile _storeFile;
     private readonly IJsonSerializer _jsonSerializer;
     private readonly bool _persistConnection;
     private readonly bool _requireTypeRegistration;
@@ -143,6 +144,12 @@ public class Tycho : IDisposable
     /// <see cref="Optimize"/> or <see cref="OptimizeAsync"/> at a convenient time, after
     /// declaring the indexes. Default is true.
     /// </param>
+    /// <param name="cipher">
+    /// The cipher to encrypt with, by the name the SQLite engine gives it, for an engine that
+    /// offers a choice. The engine's settings for that cipher can follow the name, as in
+    /// <c>sqlcipher&amp;legacy=4</c>. Needs a password, and is part of what opens the database:
+    /// the same password with another cipher does not. Default is null, the engine's own default.
+    /// </param>
     public Tycho(
         string dbPath,
         IJsonSerializer jsonSerializer,
@@ -156,19 +163,23 @@ public class Tycho : IDisposable
         TychoPerformanceProfile performanceProfile = TychoPerformanceProfile.Mobile,
         int? cacheSizeKb = null,
         long? mmapSizeBytes = null,
-        bool autoOptimize = true)
+        bool autoOptimize = true,
+        string? cipher = null)
     {
+#if !CORE
         SQLitePCL.Batteries_V2.Init();
+#endif
 
         _jsonSerializer = jsonSerializer ?? throw new ArgumentNullException(nameof(jsonSerializer));
         _commandTimeout = commandTimeout;
 
         string databasePath = Path.Join(dbPath, dbName);
+        var storeFile = new StoreFile(databasePath, password, cipher);
 
         var connectionStringBuilder =
             new SqliteConnectionStringBuilder
             {
-                ConnectionString = $"Filename={databasePath}",
+                DataSource = storeFile.DataSource,
 
                 // A single persistent connection with locking_mode=EXCLUSIVE owns the
                 // database, so a shared cache (which is for coordinating multiple
@@ -199,11 +210,46 @@ public class Tycho : IDisposable
         _requireTypeRegistration = requireTypeRegistration;
         _autoOptimize = autoOptimize;
         _databasePath = databasePath;
+        _storeFile = storeFile;
         _connectionScript = Queries.BuildConnectionScript(performanceProfile, cacheSizeKb, mmapSizeBytes, autoOptimize, newDatabase: false);
         _creationScript = Queries.BuildConnectionScript(performanceProfile, cacheSizeKb, mmapSizeBytes, autoOptimize, newDatabase: true);
     }
 
-    /// <inheritdoc cref="Tycho(string, IJsonSerializer, string, string?, bool, bool, bool, bool, int, TychoPerformanceProfile, int?, long?, bool)"/>
+    /// <inheritdoc cref="Tycho(string, IJsonSerializer, string, string?, bool, bool, bool, bool, int, TychoPerformanceProfile, int?, long?, bool, string?)"/>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public Tycho(
+        string dbPath,
+        IJsonSerializer jsonSerializer,
+        string dbName,
+        string? password,
+        bool persistConnection,
+        bool rebuildCache,
+        bool requireTypeRegistration,
+        bool useConnectionPooling,
+        int commandTimeout,
+        TychoPerformanceProfile performanceProfile,
+        int? cacheSizeKb,
+        long? mmapSizeBytes,
+        bool autoOptimize)
+        : this(
+            dbPath,
+            jsonSerializer,
+            dbName,
+            password,
+            persistConnection,
+            rebuildCache,
+            requireTypeRegistration,
+            useConnectionPooling,
+            commandTimeout,
+            performanceProfile,
+            cacheSizeKb,
+            mmapSizeBytes,
+            autoOptimize,
+            cipher: null)
+    {
+    }
+
+    /// <inheritdoc cref="Tycho(string, IJsonSerializer, string, string?, bool, bool, bool, bool, int, TychoPerformanceProfile, int?, long?, bool, string?)"/>
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public Tycho(
         string dbPath,
@@ -417,6 +463,87 @@ public class Tycho : IDisposable
             static (conn, destination) => conn.BackupDatabase(destination),
             _persistConnection);
     }
+
+    /// <summary>
+    /// Writes a copy of the connected database to a new file, which opens with
+    /// <paramref name="password"/> and <paramref name="cipher"/> whatever this database is
+    /// opened with. Without a password the copy is not encrypted.
+    /// </summary>
+    /// <param name="destinationPath">The file to create. It must not exist.</param>
+    /// <param name="password">The password for the copy. Default is null, not encrypted.</param>
+    /// <param name="cipher">The cipher for the copy. Default is null, the engine's own default.</param>
+    public void Backup(string destinationPath, string? password = null, string? cipher = null)
+    {
+        EnsureConnected();
+
+        var destination = new StoreFile(destinationPath, password, cipher);
+        var snapshot = new StoreFile(destinationPath + Queries.BackupFileSuffix, _storeFile.Password, _storeFile.Cipher);
+
+        try
+        {
+            File.Delete(snapshot.Path);
+
+            _connection!.WithConnectionBlock(
+                _connectionGate,
+                snapshot.Path,
+                static (conn, path) =>
+                {
+                    using var vacuum = conn.CreateCommand();
+                    vacuum.CommandText = Queries.VacuumInto;
+                    vacuum.Parameters.Add(new SqliteParameter("$path", SqliteType.Text) { Value = path });
+                    vacuum.ExecuteNonQuery();
+                },
+                _persistConnection);
+
+            snapshot.CopyTo(destination);
+        }
+        finally
+        {
+            File.Delete(snapshot.Path);
+        }
+    }
+
+    /// <summary>
+    /// Copies a database that is not open into a new file with another password or cipher:
+    /// encrypts one, decrypts one, or changes what opens it. The original is not changed, so
+    /// an interrupted copy loses nothing; replacing or deleting it is up to the caller.
+    /// </summary>
+    /// <param name="sourcePath">The database to copy. No instance may have it open.</param>
+    /// <param name="destinationPath">The file to create. It must not exist.</param>
+    /// <param name="sourcePassword">The password of the original. Default is null, not encrypted.</param>
+    /// <param name="sourceCipher">The cipher of the original. Default is null, the engine's own default.</param>
+    /// <param name="destinationPassword">The password for the copy. Default is null, not encrypted.</param>
+    /// <param name="destinationCipher">The cipher for the copy. Default is null, the engine's own default.</param>
+    public static void CopyDatabase(
+        string sourcePath,
+        string destinationPath,
+        string? sourcePassword = null,
+        string? sourceCipher = null,
+        string? destinationPassword = null,
+        string? destinationCipher = null)
+    {
+        new StoreFile(sourcePath, sourcePassword, sourceCipher)
+            .CopyTo(new StoreFile(destinationPath, destinationPassword, destinationCipher));
+    }
+
+    /// <summary>
+    /// Whether a database file is encrypted, told from its first bytes, so it needs no
+    /// password. An empty file is not.
+    /// </summary>
+    /// <param name="path">The database to look at.</param>
+    /// <returns>True when the file is encrypted; otherwise false.</returns>
+    public static bool IsEncrypted(string path) => new StoreFile(path, null, null).IsEncrypted();
+
+    /// <summary>
+    /// Opens a plain connection to an existing database, for work done before an instance
+    /// takes it. Close it first: a store takes one connection at a time.
+    /// </summary>
+    /// <param name="path">The database to open. It must exist.</param>
+    /// <param name="password">The password of the database. Default is null, not encrypted.</param>
+    /// <param name="cipher">The cipher of the database. Default is null, the engine's own default.</param>
+    /// <returns>The open connection. It is not pooled.</returns>
+    public static SqliteConnection OpenConnection(string path, string? password = null, string? cipher = null)
+        => new StoreFile(path, password, cipher).Open(SqliteOpenMode.ReadWrite);
 
     /// <summary>
     /// Writes a single object to the database using registered type information to determine the ID.
@@ -3569,9 +3696,11 @@ public class Tycho : IDisposable
     /// connects, and the planner stays misled until a connect that can write;
     /// <see cref="Optimize"/> reports the failure. Runs under the gate.
     /// </summary>
-    private static void InitializeConnection(SqliteConnection connection, string script)
+    private void InitializeConnection(SqliteConnection connection, string script)
     {
         connection.Open();
+
+        StoreFile.EnsureCipher(connection, _storeFile.Cipher);
 
         // JSON support depends only on the process-wide native SQLite build, so
         // it is verified once and cached rather than re-queried on every connect.

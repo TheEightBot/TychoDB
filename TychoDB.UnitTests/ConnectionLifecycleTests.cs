@@ -158,7 +158,7 @@ public class ConnectionLifecycleTests
     private static Tycho NewInstance(string path, string dbName, bool persistConnection, bool rebuildCache)
     {
 #if ENCRYPTED
-        return new Tycho(path, Serializer, dbName, DbPassword, persistConnection: persistConnection, rebuildCache: rebuildCache, requireTypeRegistration: false);
+        return new Tycho(path, Serializer, dbName, DbPassword, persistConnection: persistConnection, rebuildCache: rebuildCache, requireTypeRegistration: false, cipher: Cipher);
 #else
         return new Tycho(path, Serializer, dbName, persistConnection: persistConnection, rebuildCache: rebuildCache, requireTypeRegistration: false);
 #endif

@@ -19,6 +19,14 @@ internal static class StoreFixture
 {
 #if ENCRYPTED
     public const string DbPassword = "Password";
+#else
+    public const string DbPassword = null;
+#endif
+
+#if CORE
+    public const string Cipher = "aegis";
+#else
+    public const string Cipher = null;
 #endif
 
     public const string IndexName = "seq_idx";
@@ -252,22 +260,14 @@ internal static class StoreFixture
 
     public static Tycho BuildDb(string path, string dbName)
     {
-#if ENCRYPTED
-        return new Tycho(path, Serializer, dbName, DbPassword, rebuildCache: true, requireTypeRegistration: false);
-#else
-        return new Tycho(path, Serializer, dbName, rebuildCache: true, requireTypeRegistration: false);
-#endif
+        return new Tycho(path, Serializer, dbName, DbPassword, rebuildCache: true, requireTypeRegistration: false, cipher: Cipher);
     }
 
     /// <summary>Reopens an existing database without rebuilding it.</summary>
     public static Tycho ReopenDb(string path, string dbName, bool persistConnection = true, bool useConnectionPooling = true, bool autoOptimize = true)
     {
         SqliteConnection.ClearAllPools();
-#if ENCRYPTED
-        return new Tycho(path, Serializer, dbName, DbPassword, persistConnection: persistConnection, rebuildCache: false, requireTypeRegistration: false, useConnectionPooling: useConnectionPooling, autoOptimize: autoOptimize);
-#else
-        return new Tycho(path, Serializer, dbName, persistConnection: persistConnection, rebuildCache: false, requireTypeRegistration: false, useConnectionPooling: useConnectionPooling, autoOptimize: autoOptimize);
-#endif
+        return new Tycho(path, Serializer, dbName, DbPassword, persistConnection: persistConnection, rebuildCache: false, requireTypeRegistration: false, useConnectionPooling: useConnectionPooling, autoOptimize: autoOptimize, cipher: Cipher);
     }
 
     /// <summary>
@@ -283,14 +283,12 @@ internal static class StoreFixture
         var connectionStringBuilder =
             new SqliteConnectionStringBuilder
             {
-                ConnectionString = $"Filename={dbFile}",
+                DataSource = new StoreFile(dbFile, DbPassword, Cipher).DataSource,
                 Cache = SqliteCacheMode.Private,
                 Mode = SqliteOpenMode.ReadWriteCreate,
             };
 
-#if ENCRYPTED
         connectionStringBuilder.Password = DbPassword;
-#endif
 
         var conn = new SqliteConnection(connectionStringBuilder.ToString());
         conn.Open();

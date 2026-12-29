@@ -702,6 +702,8 @@ internal static class Queries
 
     public const string CompactedFileSuffix = "-tycho-compact";
 
+    public const string BackupFileSuffix = "-tycho-backup";
+
     // What SQLite says, under the generic SQLITE_ERROR, when a statement or blob stream of the
     // connection is still open.
     public const string StatementsInProgress = "SQL statements in progress";

@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Added
+
+- **`TychoDB.Core`, the library without a SQLite engine.** `TychoDB` and `TychoDB.Encrypted`
+  each fix the engine and call its initializer, so an app on another one had to patch the
+  source or redirect assemblies at run time. The app now references the engine and
+  initializes it. The two existing packages keep their engines and dependencies.
+- **`cipher` on the constructor**, for an engine that offers a choice. Connecting fails when
+  the engine does not have the cipher, instead of falling back to its own.
+- **`Tycho.CopyDatabase`** encrypts, decrypts or re-keys a database into a new file and
+  verifies the copy. No error it raises contains a password.
+- **`Backup(path, password, cipher)`**, a copy with its own password or none. The overload
+  taking a connection cannot write an unencrypted copy of an encrypted database.
+- **`Tycho.IsEncrypted` and `Tycho.OpenConnection`**, for work on a file before an instance
+  takes it.
+
 ### Fixed
 
 - **`ReadObjectsAsync` left its command to the garbage collector**, which finalizes the

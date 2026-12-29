@@ -1295,7 +1295,7 @@ public class Tycho : IDisposable
                         commandBuilder.AppendLine().AppendLine(Queries.Limit(state.top.Value));
                     }
 
-                    var selectCommand = conn.CreateCommand();
+                    using var selectCommand = conn.CreateCommand();
 
 #pragma warning disable CA2100 // Comparison values are parameterized (AddFilterParameters); only validated JSON paths/identifiers are concatenated.
                     selectCommand.CommandText = commandBuilder.ToString();

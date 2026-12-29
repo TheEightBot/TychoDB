@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **`ReadObjectsAsync` left its command to the garbage collector**, which finalizes the
+  statement on its own thread, outside the connection gate. An engine in serialized mode
+  absorbs that with its connection mutex. One in multi-thread mode, such as SQLCipher's
+  Android library, corrupts the connection's memory and crashes. The command is now
+  disposed inside the gate.
+
 ## 5.4.2 — 2026-12-01
 
 First published 5.4 release. Versions 5.4.0 and 5.4.1 were never published to nuget.org:
